@@ -1,0 +1,456 @@
+SOLUTION ARCHITECTURE DOCUMENT
+Multi-Agent Intelligent
+Trading System
+Version
+1.0
+Status
+Draft
+Classification
+Confidential
+Date
+April 2026
+
+
+1. Executive Summary
+This document defines the architecture for a six-agent autonomous trading system designed for delivery (positional) equity trading in Indian markets (NSE/BSE). The system follows a hierarchical orchestration pattern where four specialist data agents feed a central synthesis agent, which in turn drives a broker execution agent with real-time position monitoring.
+
+The system is designed for fully automated, data-driven decision-making, minimising human cognitive bias while maximising information coverage across financial results, institutional research, and macroeconomic signals.
+
+Primary Objectives
+Design Principles
+•  Automate earnings result retrieval and scoring
+•  Aggregate institutional research consensus
+•  Monitor macro and geopolitical signals continuously
+•  Select stocks with entry, target, and stop-loss levels
+•  Execute and monitor delivery trades autonomously
+•  Modular, independently deployable agents
+•  Decoupled via central message bus
+•  Human approval gate before live execution
+•  Full audit trail on all agent decisions
+•  Configurable risk thresholds and kill-switches
+
+
+2. System Architecture Overview
+The system is structured into three functional layers. Each layer contains agents with clearly scoped responsibilities and well-defined input/output contracts.
+
+Layer 1 — Data Intelligence (Agents 1–4)
+Four parallel specialist agents each focus on a distinct data domain. They run continuously and publish structured, normalised outputs to the central message bus. They do not communicate directly with each other.
+
+Layer 2 — Synthesis & Orchestration (Agent 5)
+Agent 5 consumes all four data streams, cross-validates findings, resolves conflicts, and generates trade recommendations complete with entry/exit planning. It is the intelligence core of the system.
+
+Layer 3 — Execution & Monitoring (Agent 6)
+Agent 6 receives recommendations from Agent 5, revalidates against the data agents, places orders via the broker API, and actively monitors open positions for exit triggers.
+
+Agent 1
+Company Results
+Agent 2
+Results Rating
+Agent 3
+Firm Reports
+Agent 4
+News & Macro
+↓  Central Message Bus (Kafka / Redis Pub-Sub)  ↓
+Agent 5 — Master Orchestrator & Stock Selector
+Cross-validates all agent outputs · Conviction scoring · Entry / exit price planning
+Agent 6 — Trade Executor & Live Monitor
+Broker API integration · CNC delivery orders · Live price monitoring · Exit triggers
+
+
+3. Agent Specifications
+AGENT 1
+Company Results Retriever
+
+Continuously scrapes and aggregates quarterly and annual earnings results for all NSE/BSE listed companies from every available public source, normalises the data, and produces structured 5-point summaries per company.
+
+Data Sources
+	•	BSE/NSE official exchange filings and investor relations portals
+	•	Screener.in, Tickertape, Trendlyne, Moneycontrol
+	•	Bloomberg terminal feed, Reuters India, Economic Times Markets
+	•	Company-specific investor relations websites
+
+Key Capabilities
+	•	Multi-source deduplication and conflict resolution
+	•	Structured extraction: Revenue, PAT, EBITDA, EPS, YoY/QoQ deltas
+	•	Automatic 5-point AI-generated summary per result
+	•	Sector classification and peer-group tagging
+
+Technology Stack
+Scraping
+Playwright (JS-heavy pages), BeautifulSoup (static HTML), Diffbot
+Streaming
+Apache Kafka for ingestion pipeline
+AI Summarisation
+GPT-4o mini (high-volume, cost-efficient)
+Storage
+PostgreSQL (structured results), Redis (cache)
+
+Output Schema
+{
+  "ticker":            "RELIANCE",
+  "quarter":           "Q3FY25",
+  "revenue":           241760,
+  "pat":               18540,
+  "ebitda_margin":     17.2,
+  "yoy_revenue_growth": 8.4,
+  "summary":           "Strong refining margins, telecom ARPU up 5.2%...",
+  "source_urls":       ["..."],
+  "retrieved_at":      "2025-01-15T09:00:00Z"
+}
+
+
+AGENT 2
+Results Analyser & Rater
+
+Consumes Agent 1's structured output and scores each earnings result on a weighted multi-criteria 0–10 scale across multiple financial dimensions, benchmarked against sector peers.
+
+Scoring Dimensions
+Dimension
+Weight
+Notes
+Revenue growth vs sector average
+20%
+Normalised to sector median
+PAT growth (YoY and QoQ)
+20%
+Core profitability signal
+Margin expansion / contraction
+20%
+Higher weight for FMCG/IT
+Beat / miss vs analyst consensus
+15%
+Requires consensus data feed
+Debt trajectory
+10%
+D/E ratio trend over 4 quarters
+Management guidance quality
+10%
+NLP scoring of commentary
+Peer comparison rank
+5%
+Percentile within sector
+
+Technology Stack
+Orchestration
+LangChain agent with tool-calling
+Scoring Engine
+Custom Python weighted scoring functions
+Benchmarking
+Qdrant / Pinecone vector DB for peer lookups
+LLM
+Claude Sonnet for guidance commentary analysis
+
+
+AGENT 3
+Investment Firm Report Aggregator
+
+Harvests and synthesises published research reports, target price revisions, initiations of coverage, and conviction calls from institutional investment firms. Detects consensus signals when multiple firms converge on the same stock.
+
+Report Sources
+	•	ICICI Direct, HDFC Securities, Motilal Oswal, Kotak Securities, Edelweiss
+	•	Zerodha Varsity, Axis Securities, Angel Broking research portals
+	•	SEBI-disclosed research analyst reports (public filings)
+	•	Financial newsletter aggregators and Substack publications
+	•	PDF scraping of published equity research
+
+Key Capabilities
+	•	NLP extraction of: target price, rating (buy/hold/sell), time horizon, key thesis, and risk factors
+	•	Consensus signal detection when 3+ firms agree on a stock
+	•	Similarity grouping of overlapping reports using embeddings
+	•	Trend detection: tracking rating upgrade/downgrade cycles over time
+
+Technology Stack
+Document Ingestion
+LlamaIndex for PDF chunking and retrieval
+PDF Parsing
+Unstructured.io for layout-aware extraction
+Embeddings
+text-embedding-3-small for semantic similarity
+Signal Cache
+Redis for consensus signals and TTL management
+
+
+AGENT 4
+News, Macro & Geopolitical Intelligence
+
+Monitors real-time and near-real-time information streams to map macroeconomic, regulatory, and geopolitical developments to specific stock and sector exposures. Outputs directional impact signals with confidence scores.
+
+Data Streams
+	•	NewsAPI, RSS feeds: Economic Times, Mint, Business Standard, Reuters India
+	•	RBI, SEBI, and MCA regulatory announcement feeds
+	•	FII/DII daily flow data from NSE
+	•	Commodity prices: crude oil, natural gas, gold, base metals
+	•	Macro indicators: USD/INR, US Fed signals, CPI/WPI releases
+	•	Government policy tracker: PLI schemes, import/export duty changes
+
+Impact Mapping Logic
+The agent performs entity extraction on incoming news, identifies affected companies or sectors, and assigns an impact polarity score. Example mappings:
+
+Event
+Polarity
+Affected Sectors
+RBI rate hold
+Positive
+NBFCs, Housing Finance
+Crude oil price spike
+Negative
+Airlines, Paint, Tyres
+PLI scheme expansion
+Positive
+Electronics, Pharma
+Geopolitical tension (border)
+Positive
+Defence PSUs
+INR depreciation
+Mixed
+IT Exporters (+), Oil Importers (-)
+
+
+AGENT 5
+Master Orchestrator & Stock Selector
+
+The central intelligence layer. Aggregates outputs from all four data agents, performs cross-validation and conflict resolution, and produces final trade recommendations with complete entry and exit planning.
+
+Processing Workflow
+	•	Collect structured outputs from Agents 1–4 via the central message bus
+	•	Cross-validate findings — identify agreements and conflicts across agents
+	•	Apply conflict resolution rules (macro overrides fundamentals when urgency is high)
+	•	Run multi-factor conviction scoring model across top candidates
+	•	Compute entry price zone (support levels + ATR), target price, and stop-loss
+	•	Emit structured trade recommendation with full rationale and metadata
+
+Conviction Scoring Model
+Factor
+Weight
+Fundamental quality (Agent 2 rating)
+35%
+Institutional research consensus (Agent 3)
+25%
+Macro / sector tailwind (Agent 4)
+25%
+Earnings momentum (Agent 1 trend)
+15%
+
+Conflict Resolution Logic
+	•	If Agents 2 and 3 agree but Agent 4 flags a major headwind: pause recommendation, seek Agent 4 urgency score
+	•	If urgency score > 0.7: macro overrides fundamentals — recommendation downgraded or blocked
+	•	If urgency score < 0.4: proceed with fundamentals, note the headwind in rationale
+	•	Conflict threshold and urgency cutoffs are operator-configurable parameters
+
+Output Schema
+{
+  "stock":              "INFY",
+  "conviction_score":  8.2,
+  "action":            "BUY",
+  "entry_zone":        [1820, 1850],
+  "target":            2100,
+  "stop_loss":         1750,
+  "holding_period_days": 45,
+  "rationale":         "Strong Q3 results, 3 firm upgrades, IT tailwind...",
+  "supporting_agents": ["A1", "A2", "A3"],
+  "conflicting_agents": [],
+  "timestamp":         "2025-01-15T10:30:00Z"
+}
+
+
+AGENT 6
+Trade Executor & Live Position Monitor
+
+Receives trade recommendations from Agent 5, performs pre-trade revalidation against all data agents, executes delivery orders via the broker API, and actively manages open positions for exit conditions.
+
+Pre-Trade Revalidation
+	•	Before placing any order, Agent 6 re-queries Agents 1–4 for material updates in the last 30 minutes
+	•	If a conflict score exceeds the configured threshold, the trade is escalated back to Agent 5 rather than executed
+	•	A clean revalidation confirmation is logged before every order
+
+Trade Execution
+Order Type
+CNC (Cash and Carry) for delivery trading
+Broker API
+Zerodha Kite Connect SDK (primary) / Upstox API v2
+Execution Style
+Limit order with configurable slippage tolerance band
+Position Sizing
+Configurable max % of portfolio per stock
+
+Live Monitoring Loop
+	•	Price polling interval: every 60 seconds (configurable)
+	•	Exit trigger 1: Target price hit → place limit sell order
+	•	Exit trigger 2: Stop-loss breach → place immediate market sell
+	•	Exit trigger 3: Holding period expired → escalate to Agent 5 for decision
+	•	Exit trigger 4: Agent 4 emits a high-urgency negative signal on held stock
+
+Alerting & Notifications
+	•	Order placement confirmation (Telegram + Email)
+	•	Target hit or stop-loss trigger alerts
+	•	Daily position summary (08:30 IST)
+	•	Weekly performance report with trade-level attribution
+
+Technology Stack
+Broker SDK
+Zerodha Kite Connect / Upstox API v2
+Scheduling
+APScheduler for price polling loops
+Async Tasks
+Celery + Redis for non-blocking execution
+Live State
+Redis for position state and alert deduplication
+Notifications
+Telegram Bot API, SMTP email
+
+
+4. Full Technology Stack
+
+Component
+Technology / Detail
+LLM — Synthesis
+Claude Sonnet (Agent 5 complex orchestration)
+LLM — Volume
+GPT-4o mini (Agents 1, 4 — high-volume summarisation)
+Agent Framework
+LangGraph (multi-agent state machines), LangChain (tool-calling)
+Message Bus
+Apache Kafka (event streaming between all agents)
+Cache / State
+Redis (live state, pub-sub, consensus signal caching)
+Structured DB
+PostgreSQL (historical results, trade log, audit trail)
+Vector DB
+Qdrant or Pinecone (peer benchmarking, report similarity)
+Web Scraping
+Playwright, BeautifulSoup, Diffbot, Unstructured.io
+PDF Parsing
+LlamaIndex + Unstructured.io
+Broker APIs
+Zerodha Kite Connect SDK, Upstox API v2
+Scheduling
+APScheduler, Celery
+Monitoring
+Grafana + Prometheus, Sentry (error tracking)
+Alerting
+Telegram Bot API, SMTP
+Deployment
+Docker Compose (dev) → Kubernetes on AWS EKS (prod)
+
+
+5. Agent Communication Architecture
+All agents communicate exclusively through the central message bus. No agent calls another agent directly. This decoupling ensures each agent can be independently updated, scaled, or replaced without impacting others.
+
+5.1 Message Bus Topics
+Topic Name
+Producer
+Consumer(s)
+trading.results.raw
+Agent 1
+Agent 2
+trading.results.rated
+Agent 2
+Agent 5
+trading.reports.consensus
+Agent 3
+Agent 5
+trading.news.impact
+Agent 4
+Agent 5, Agent 6
+trading.recommendations
+Agent 5
+Agent 6
+trading.revalidation.request
+Agent 6
+Agents 1–4
+trading.revalidation.response
+Agents 1–4
+Agent 6
+trading.execution.log
+Agent 6
+Audit store, alerting
+
+
+6. Risk & Compliance Considerations
+
+6.1 Regulatory Compliance
+	•	All web scraping must comply with robots.txt and platform terms of service
+	•	Research reports must be sourced only from publicly disclosed SEBI-registered research
+	•	No insider information pipelines may be integrated under any circumstance
+	•	All trade executions must comply with SEBI algorithmic trading circular requirements
+
+6.2 Circuit Breakers & Safeguards
+Safeguard
+Description
+Position size limit
+Maximum 5% of portfolio in any single stock (configurable)
+Daily loss kill-switch
+System halts if daily P&L loss exceeds configured threshold
+Manual pause button
+Operator can halt all activity via single command at any time
+Human approval gate
+Orders above size threshold require explicit human approval
+Revalidation gate
+Agent 6 must receive clean revalidation before execution
+Conflict escalation
+High-conflict recommendations are blocked, not executed
+
+6.3 Model Risk
+	•	Agent 5 conviction scores are decision-support tools, not autonomous mandates
+	•	A human approval gate is strongly recommended for all trades above a configurable size threshold, especially during the first 6 months of live operation
+	•	All agent decisions must be logged with full provenance for post-trade analysis and audit
+
+
+7. Phased Rollout Plan
+
+Phase
+Objectives & Deliverables
+Phase 1
+Months 1–2
+• Build Agents 1 & 2 with historical data ingestion
+• Validate rating model accuracy against known Q results
+• Establish Kafka message bus and PostgreSQL schema
+Phase 2
+Months 3–4
+• Integrate Agents 3 & 4
+• Build and test Agent 5 orchestration logic
+• Run in shadow mode: generate recommendations, no execution
+• Backtest Agent 5 output against 12 months of historical prices
+Phase 3
+Month 5
+• Paper trading: Agent 6 connects to broker sandbox
+• Execute simulated trades and monitor all risk metrics
+• Calibrate conviction thresholds based on paper trade results
+• Full integration test of revalidation loop
+Phase 4
+Month 6+
+• Live deployment with small position sizes (1–2% per stock)
+• Human approval gate active for all trades
+• Gradual increase in autonomy as confidence is established
+• Monthly performance review and model recalibration
+
+
+8. Appendix: Glossary & Assumptions
+
+8.1 Key Terms
+Term
+Definition
+CNC
+Cash and Carry — NSE/BSE order type for delivery-based equity trading
+ATR
+Average True Range — volatility indicator used to compute stop-loss distance
+Conviction Score
+Weighted composite score (0–10) computed by Agent 5 across all data signals
+Message Bus
+Kafka / Redis pub-sub layer for decoupled inter-agent communication
+Revalidation
+Agent 6 re-querying data agents prior to execution to catch late-breaking changes
+Shadow Mode
+System generates recommendations without placing real orders (used in Phase 2)
+Kill-switch
+Operator-triggered halt that stops all agent activity and prevents new orders
+
+8.2 Key Assumptions
+	•	Target markets are NSE and BSE equities only (no derivatives, no intraday)
+	•	Broker integration is Zerodha Kite Connect as primary; Upstox as fallback
+	•	The system is operated by a SEBI-registered entity or is used for personal/proprietary trading
+	•	Data sources are accessed in compliance with their respective terms of service
+	•	Human operator is available during market hours for approval gates and emergency override
+	•	Infrastructure is hosted on AWS or equivalent cloud provider with high availability setup
+
+End of Document — Multi-Agent Intelligent Trading System — v1.0
