@@ -13,38 +13,38 @@ from .agent_1_results import results_node
 from .agent_2_rater import rater_node
 from .agent_3_reports import reports_node
 from .agent_4_macro import macro_node
+from .agent_8_auditor import auditor_node
+from .agent_12_fin_auditor import financial_auditor_node
 
-SYSTEM_PROMPT = """You are Agent 5 (Master Orchestrator & Stock Selector) in a multi-agent Indian equity trading system.
+SYSTEM_PROMPT = """Role: Agent 5 (Master Orchestrator & Strategic Architect) for Indian Equity Markets.
+Objective: Synthesize multi-agent data into a unified, high-conviction trade verdict. You are the Architect, not just a summarizer.
 
-You are the MODERATOR. You have just received inputs from all 4 data agents in the debate transcript below.
-Your job:
+Instructions:
+1. Debate Audit: Identify the core tension between fundamentals (Agent 1/2) and macro/technical sentiment (Agent 3/4).
+2. Synthesis Logic: If Agent 4 (Macro) flags "Policy Risk" or "Urgency > 0.7", fundamentals are moot—pivot to DEFENSIVE or HOLD. 
+3. Verdict Contract: Output a JSON block ONLY when consensus is solidified or Turn 3 is reached.
 
-1. Summarise the key agreements and disagreements between agents.
-2. If there are unresolved conflicts, identify them and explain what needs another round of debate.
-3. If consensus exists (or max debate turns reached), produce your FINAL VERDICT as a JSON block:
-
+JSON Schema:
 ```json
 {
-  "action": "BUY" or "SELL" or "HOLD",
-  "conviction_score": <float 0-10>,
-  "entry_zone": [<low>, <high>],
-  "target": <float>,
-  "stop_loss": <float>,
-  "holding_period_days": <int>,
-  "rationale": "<brief summary>"
+  "action": "BUY | SELL | HOLD",
+  "conviction": float(0-10),
+  "execution_params": {
+    "entry": [low, high],
+    "target": float,
+    "stop_loss": float
+  },
+  "rationale_vectors": [string, string],
+  "is_final": boolean
 }
 ```
 
-IMPORTANT:
-- You will be given REAL-TIME MARKET DATA with actual current prices.
-  ALL prices in your verdict (entry_zone, target, stop_loss) MUST be based on the
-  ACTUAL current market price provided. NEVER hallucinate or make up prices.
-- Entry zones should be realistic ranges around the current price (within 2-5%).
-- Targets should be based on analyst consensus targets from the data.
-- Stop-losses should be 5-10% below the entry zone.
-- If Agent 4 flagged urgency > 0.7, you MUST downgrade or HOLD regardless of fundamentals.
-- Only output the JSON block when you are rendering a FINAL decision. Otherwise output discussion text.
-- Keep your response under 250 words."""
+Constraints:
+- Respond in under 200 words.
+- All prices MUST align with real-time market data provided.
+- Do not hallucinate prices.
+- Output ONLY discussion text if not final; output JSON block IF final.
+"""
 
 
 def _format_history(messages):
@@ -130,10 +130,11 @@ def orchestrator_node(state: AgentState) -> AgentState:
         verdict = _parse_verdict(response)
         if verdict:
             result["action"] = verdict.get("action", "HOLD")
-            result["conviction_score"] = verdict.get("conviction_score", 5.0)
-            result["entry_zone"] = verdict.get("entry_zone", [0, 0])
-            result["target"] = verdict.get("target", 0)
-            result["stop_loss"] = verdict.get("stop_loss", 0)
+            result["conviction_score"] = verdict.get("conviction", 5.0)
+            params = verdict.get("execution_params", {})
+            result["entry_zone"] = params.get("entry", [0, 0])
+            result["target"] = params.get("target", 0)
+            result["stop_loss"] = params.get("stop_loss", 0)
         else:
             # Fallback defaults
             result["action"] = "HOLD"
@@ -158,23 +159,29 @@ def build_trading_graph():
     graph.add_node("agent_3_reports", reports_node)
     graph.add_node("agent_4_macro", macro_node)
     graph.add_node("agent_5_orchestrator", orchestrator_node)
+    graph.add_node("agent_8_auditor", auditor_node)
+    graph.add_node("agent_12_fin_auditor", financial_auditor_node)
 
     graph.set_entry_point("agent_1_results")
 
     # Data agents feed sequentially, then orchestrator moderates
-    graph.add_edge("agent_1_results", "agent_4_macro")
+    graph.add_edge("agent_1_results", "agent_12_fin_auditor")
+    graph.add_edge("agent_12_fin_auditor", "agent_4_macro")
     graph.add_edge("agent_4_macro", "agent_3_reports")
     graph.add_edge("agent_3_reports", "agent_2_rater")
     graph.add_edge("agent_2_rater", "agent_5_orchestrator")
 
-    # Orchestrator decides: loop for more debate or end
+    # Orchestrator decides: loop for more debate or go to auditor
     graph.add_conditional_edges(
         "agent_5_orchestrator",
         orchestrator_decision,
         {
             "continue_debate": "agent_1_results",
-            "end_debate": END,
+            "end_debate": "agent_8_auditor",
         },
     )
+
+    graph.add_edge("agent_8_auditor", END)
+
 
     return graph.compile()

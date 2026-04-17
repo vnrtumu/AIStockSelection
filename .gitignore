@@ -24,3 +24,7 @@ frontend/dist/
 
 # Logs
 *.log
+
+# Scratch
+backend/scratch/
+

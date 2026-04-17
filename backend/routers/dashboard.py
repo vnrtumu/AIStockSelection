@@ -26,26 +26,64 @@ async def stream_debate(ticker: str):
     """
 
     async def event_generator():
-        # Run the blocking LangGraph call in a thread
-        loop = asyncio.get_event_loop()
-        final_state = await loop.run_in_executor(
-            None, simulate_cross_questioning_debate, ticker
-        )
+        import queue
+        import threading
+        from agents.simulator import stream_cross_questioning_debate
 
-        messages = final_state.get("messages", [])
+        q = queue.Queue()
 
-        # Emit each message with a small delay for visual effect
-        for i, msg in enumerate(messages):
-            event_data = json.dumps({
-                "type": "agent_message",
-                "index": i,
-                "total": len(messages),
-                "message": msg,
-            })
-            yield f"data: {event_data}\n\n"
-            await asyncio.sleep(0.6)  # stagger for animation
+        def run_debate():
+            try:
+                for output in stream_cross_questioning_debate(ticker):
+                    q.put(output)
+            except Exception as e:
+                q.put({"error": str(e)})
+            finally:
+                q.put(None) # Signal end
 
-        # Emit the final verdict
+        threading.Thread(target=run_debate, daemon=True).start()
+
+        last_messages_count = 0
+        final_state = {}
+
+        while True:
+            # Check for new data in the queue
+            try:
+                # We use a small timeout to keep the loop responsive
+                output = q.get_nowait()
+            except queue.Empty:
+                await asyncio.sleep(0.1)
+                continue
+
+            if output is None:
+                break
+            
+            if "error" in output:
+                yield f"data: {json.dumps({'type': 'error', 'message': output['error']})}\n\n"
+                break
+
+            # Process the graph output (snapshot)
+            # LangGraph output is {node_name: state_delta}
+            for node_name, state_delta in output.items():
+                messages = state_delta.get("messages", [])
+                # Capture final state keys if it's the orchestrator or auditor
+                if "action" in state_delta:
+                    final_state.update(state_delta)
+                
+                if messages and len(messages) > last_messages_count:
+                    # New messages found!
+                    new_msgs = messages[last_messages_count:]
+                    for i, msg in enumerate(new_msgs):
+                        event_data = json.dumps({
+                            "type": "agent_message",
+                            "index": last_messages_count + i,
+                            "message": msg,
+                        })
+                        yield f"data: {event_data}\n\n"
+                        await asyncio.sleep(0.4) # Small delay for UI smoothness
+                    last_messages_count = len(messages)
+
+        # Once the graph finishes, send the final verdict
         verdict_data = json.dumps({
             "type": "verdict",
             "action": final_state.get("action", "HOLD"),
@@ -57,8 +95,6 @@ async def stream_debate(ticker: str):
             "ready_for_execution": final_state.get("ready_for_execution", False),
         })
         yield f"data: {verdict_data}\n\n"
-
-        # Signal done
         yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
     return StreamingResponse(
@@ -70,6 +106,7 @@ async def stream_debate(ticker: str):
             "X-Accel-Buffering": "no",
         },
     )
+
 
 
 @router.post("/execute/{ticker}")

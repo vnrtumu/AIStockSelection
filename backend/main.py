@@ -2,7 +2,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from routers import dashboard
+from routers import dashboard, calendar, intelligence, stocks
 
 load_dotenv()
 
@@ -18,6 +18,9 @@ app.add_middleware(
 )
 
 app.include_router(dashboard.router)
+app.include_router(calendar.router)
+app.include_router(intelligence.router)
+app.include_router(stocks.router)
 
 @app.get("/")
 def read_root():

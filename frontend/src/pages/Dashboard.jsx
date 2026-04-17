@@ -2,21 +2,19 @@ import React, { useState, useRef, useCallback } from 'react';
 import AgentTimeline from '../components/AgentTimeline';
 import VerdictPanel from '../components/VerdictPanel';
 import ExecutionResult from '../components/ExecutionResult';
+import FuzzySearchBar from '../components/FuzzySearchBar';
+import FinancialTabs from '../components/FinancialTabs';
 
 const AGENTS = [
   { id: 1, name: 'Results Fetcher', role: 'Earnings & Financials', icon: '📊', key: 'Agent 1' },
   { id: 4, name: 'Macro Intel', role: 'Geopolitics & News', icon: '🌍', key: 'Agent 4' },
   { id: 3, name: 'Institutions', role: 'Research Aggregation', icon: '🏦', key: 'Agent 3' },
   { id: 2, name: 'Analyst Rater', role: 'Conviction Scoring', icon: '⚖️', key: 'Agent 2' },
-  { id: 5, name: 'Orchestrator', role: 'Consensus Engine', icon: '🧠', key: 'Agent 5' },
+  { id: 5, name: 'Orchestrator', role: 'Strategic Architect', icon: '🧠', key: 'Agent 5' },
+  { id: 8, name: 'Risk Auditor', role: 'Pre-Flight Audit', icon: '🛡️', key: 'Agent 8' },
 ];
 
-const TICKERS = [
-  { symbol: 'INFY', name: 'Infosys Ltd', sector: 'IT Services' },
-  { symbol: 'RELIANCE', name: 'Reliance Industries', sector: 'Conglomerate' },
-  { symbol: 'TCS', name: 'Tata Consultancy', sector: 'IT Services' },
-  { symbol: 'HDFCBANK', name: 'HDFC Bank Ltd', sector: 'Banking' },
-];
+
 
 const Dashboard = () => {
   const [messages, setMessages] = useState([]);
@@ -156,13 +154,23 @@ const Dashboard = () => {
         <div className="app-header-left">
           <div className="logo-icon">⚡</div>
           <div>
-            <h1 style={{ fontSize: '1.4rem', marginBottom: 0, lineHeight: 1 }}>TradingHive AI</h1>
-            <span className="subtitle">Multi-Agent Consensus Engine</span>
+            <h1 style={{ fontSize: '1.2rem', marginBottom: 0, lineHeight: 1 }}>Quant War Room</h1>
+            <span className="subtitle">Agent Intelligence Hub</span>
           </div>
         </div>
-        <div className={`status-pill ${systemStatus}`}>
-          <span className="status-dot" />
-          {statusLabel}
+
+        <div className="header-search-wrapper">
+          <FuzzySearchBar 
+            onSelect={triggerDebate}
+            disabled={loading}
+          />
+        </div>
+
+        <div className="header-actions">
+          <div className={`status-pill ${systemStatus}`}>
+            <span className="status-dot" />
+            {statusLabel}
+          </div>
         </div>
       </header>
 
@@ -170,26 +178,7 @@ const Dashboard = () => {
       <div className="main-layout">
         {/* Sidebar */}
         <aside className="sidebar">
-          {/* Target Selector */}
-          <div className="glass-panel">
-            <span className="section-label">Select Target</span>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', margin: '0.5rem 0 1rem' }}>
-              Choose a ticker to initiate the multi-agent debate pipeline.
-            </p>
-            <div className="ticker-list">
-              {TICKERS.map(t => (
-                <button
-                  key={t.symbol}
-                  className="ticker-btn"
-                  onClick={() => triggerDebate(t.symbol)}
-                  disabled={loading}
-                >
-                  <span className="ticker-sym">{t.symbol}</span>
-                  <span className="ticker-name">{t.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* Agent Roster */}
 
           {/* Agent Roster */}
           <div className="glass-panel">
@@ -271,7 +260,7 @@ const Dashboard = () => {
                       <span /><span /><span />
                     </div>
                     <span className="typing-label">
-                      {activeAgent ? `${AGENTS.find(a => a.key === activeAgent)?.name || 'Agent'} is analyzing...` : 'Initializing agents...'}
+                      {activeAgent ? `${AGENTS.find(a => a.key === activeAgent)?.name || 'Agent'} is performing audit...` : 'Hive Mind is initializing...'}
                     </span>
                   </div>
                 )}
@@ -299,6 +288,11 @@ const Dashboard = () => {
               <div className="spin-slow" style={{ fontSize: '2rem', marginBottom: '1rem' }}>⚙️</div>
               <p style={{ color: 'var(--text-secondary)' }}>Agent 6 is revalidating and executing...</p>
             </div>
+          )}
+
+          {/* New Financial Deep-Dive Dashboard */}
+          {(verdict || messages.length > 5) && (
+            <FinancialTabs symbol={activeTicker} />
           )}
         </main>
       </div>
